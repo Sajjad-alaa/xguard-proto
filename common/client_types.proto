@@ -671,3 +671,98 @@ message PostureConnectRequest {
 message PostureConnectResponse {
   string preshared_key = 1;
 }
+
+/*
+ * XGuard continuous device posture: reports while a session is connected.
+ *
+ * After connecting to a location with posture policies the client asks Core for a scan
+ * schedule and a single-use nonce (PostureChallengeRequest, Edge
+ * POST /api/v1/posture/challenge), scans the device every interval (with jitter) and answers
+ * with a PostureReportRequest (Edge POST /api/v1/posture/report). Each response carries the
+ * next nonce. When the facts have not changed the client sends only their digest; Core asks
+ * for full facts every full_report_period_secs and whenever it needs them (for example after a
+ * policy change). A session that stops reporting is treated as non-compliant.
+ */
+
+// What Core does when a connected device stops complying (set per posture policy).
+enum PostureEnforcementAction {
+  POSTURE_ENFORCEMENT_ACTION_UNSPECIFIED = 0;
+  // Activity log and SIEM event only.
+  POSTURE_ENFORCEMENT_ACTION_ALERT = 1;
+  // End the device's sessions in the location.
+  POSTURE_ENFORCEMENT_ACTION_DISCONNECT = 2;
+  // End the sessions and refuse new connections until a compliant report arrives.
+  POSTURE_ENFORCEMENT_ACTION_QUARANTINE = 3;
+}
+
+// Asks for a scan schedule and a fresh nonce: right after connecting, and whenever a report is
+// refused because its nonce is unknown or expired. Authenticated like PostureConnectRequest.
+message PostureChallengeRequest {
+  int64 location_id = 1;
+  string pubkey = 2;
+  // The device's polling token.
+  string token = 3;
+}
+
+message PostureChallenge {
+  // Single-use; send it with the next report before it expires.
+  string nonce = 1;
+  // Scan interval; report after interval_secs * (1 +/- jitter_percent / 100).
+  uint32 interval_secs = 2;
+  uint32 jitter_percent = 3;
+  // Full facts are required at least this often.
+  uint32 full_report_period_secs = 4;
+  // The next report must carry full facts.
+  bool full_report_required = 5;
+  // The nonce expires this many seconds after it was issued.
+  uint32 expires_in_secs = 6;
+  // The last sequence number Core accepted for this session (0 when none). The next report
+  // must use a larger one.
+  uint64 last_sequence = 7;
+}
+
+message PostureReportRequest {
+  int64 location_id = 1;
+  string pubkey = 2;
+  // The device's polling token.
+  string token = 3;
+  // The nonce from the last challenge or report response.
+  string nonce = 4;
+  // Strictly increasing per session.
+  uint64 sequence = 5;
+  // XGuard client version (semver).
+  string client_version = 6;
+  // Full facts. When absent the report is digest-only.
+  optional DevicePostureFacts facts = 7;
+  // Digest-only report: the digest Core returned for the facts it holds
+  // (PostureReportResponse.digest), sent while the facts are unchanged. Ignored with facts.
+  string digest = 8;
+}
+
+enum PostureReportStatus {
+  POSTURE_REPORT_STATUS_UNSPECIFIED = 0;
+  POSTURE_REPORT_STATUS_COMPLIANT = 1;
+  POSTURE_REPORT_STATUS_NON_COMPLIANT = 2;
+  // The digest-only report was not accepted (digest unknown, or full facts are due): send full
+  // facts now with next.nonce. Does not count as a report.
+  POSTURE_REPORT_STATUS_FULL_REPORT_REQUIRED = 3;
+}
+
+message PostureReportResponse {
+  PostureReportStatus status = 1;
+  // Why the device does not comply (NON_COMPLIANT).
+  repeated string failed_checks = 2;
+  // What Core did, or would do, about a non-compliant device.
+  PostureEnforcementAction action = 3;
+  // Lowercase hex SHA-256 of the canonical facts Core holds: the protobuf encoding of
+  // DevicePostureFacts with collected_at set to 0. Send it in digest-only reports.
+  string digest = 4;
+  // The next challenge. Absent when the client should stop reporting (session_ended).
+  PostureChallenge next = 5;
+  // The session was ended (disconnect or quarantine) or no longer exists; stop reporting
+  // unless quarantined.
+  bool session_ended = 6;
+  // New connections to the location are refused until a compliant report arrives. The client
+  // keeps reporting (without a session) to lift the quarantine.
+  bool quarantined = 7;
+}
