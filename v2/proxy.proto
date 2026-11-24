@@ -127,6 +127,12 @@ enum CoreErrorCode {
   CORE_ERROR_CODE_POSTURE_RATE_LIMITED = 7;
   // The device is quarantined in the location until it sends a compliant posture report.
   CORE_ERROR_CODE_POSTURE_QUARANTINED = 8;
+  // [xguard] Hardware device key signature missing, invalid, or replayed.
+  CORE_ERROR_CODE_POSTURE_SIGNATURE_INVALID = 9;
+  // [xguard] A hardware key is already bound to this device (must be revoked by admin first).
+  CORE_ERROR_CODE_DEVICE_KEY_ALREADY_REGISTERED = 10;
+  // [xguard] This device was revoked by an administrator and must re-enroll.
+  CORE_ERROR_CODE_DEVICE_REVOKED = 11;
 }
 
 /*
@@ -169,6 +175,8 @@ message CoreResponse {
     DirectoryEnrollmentResponse directory_enrollment = 32;
     xguard.client_types.PostureChallenge posture_challenge = 33;
     xguard.client_types.PostureReportResponse posture_report = 34;
+    xguard.client_types.DeviceKeyChallengeResponse device_key_challenge = 35;
+    xguard.client_types.DeviceKeyRegisterResponse device_key_register = 36;
   }
 }
 
@@ -307,6 +315,8 @@ message CoreRequest {
     DirectoryEnrollmentRequest directory_enrollment = 35;
     xguard.client_types.PostureChallengeRequest posture_challenge = 36;
     xguard.client_types.PostureReportRequest posture_report = 37;
+    xguard.client_types.DeviceKeyChallengeRequest device_key_challenge = 38;
+    xguard.client_types.DeviceKeyRegisterRequest device_key_register = 39;
   }
 }
 

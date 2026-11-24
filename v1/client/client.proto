@@ -168,6 +168,9 @@ service DesktopDaemonService {
   rpc StartPostureMonitor(PostureMonitorRequest) returns (google.protobuf.Empty);
   rpc StopPostureMonitor(StopPostureMonitorRequest) returns (google.protobuf.Empty);
   rpc ListPostureMonitors(google.protobuf.Empty) returns (ListPostureMonitorsResponse);
+  // [xguard] Hardware-bound device key.
+  rpc GetHardwareKey(GetHardwareKeyRequest) returns (HardwareKeyInfo);
+  rpc SignWithHardwareKey(SignWithHardwareKeyRequest) returns (SignWithHardwareKeyResponse);
 }
 
 message ClientIntegrityResponse {
@@ -178,4 +181,25 @@ message ClientIntegrityResponse {
   repeated string mismatched = 2;
   // A debugger is attached to the service (unset when it could not be checked).
   optional bool service_debugger_attached = 3;
+}
+
+message GetHardwareKeyRequest {
+  string instance_id = 1;
+}
+
+message HardwareKeyInfo {
+  string public_key_spki_b64 = 1;
+  string fingerprint = 2;
+  xguard.client_types.HardwareKeyBacking backing = 3;
+  optional xguard.client_types.HardwareKeyAttestation attestation = 4;
+}
+
+message SignWithHardwareKeyRequest {
+  string instance_id = 1;
+  bytes payload = 2;
+}
+
+message SignWithHardwareKeyResponse {
+  string signature = 1;
+  string fingerprint = 2;
 }
