@@ -213,6 +213,17 @@ message RegisterHardwareKeyRequest {
   string device_pubkey = 3;
   // The device's polling token (kept in memory only, never returned).
   string token = 4;
+  // Move Core's binding from an old key to the service's key. The caller holds the old key
+  // (for example the user-level software key of an older app) and signed
+  // xguard-hwkey-rotate-v1 for the service's key (GetHardwareKey) with a KEY_ROTATE nonce from
+  // Core; the service adds its own registration proof. Used only when Core holds another key.
+  optional HardwareKeyRotation rotation = 5;
+}
+
+message HardwareKeyRotation {
+  string nonce = 1;
+  // Base64 DER ECDSA signature by the old key.
+  string old_key_signature = 2;
 }
 
 enum RegisterHardwareKeyState {
