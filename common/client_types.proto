@@ -140,6 +140,20 @@ message DeviceConfig {
   repeated MfaStep steps = 14;
   // [2.2] MTU for the client.
   optional uint32 mtu = 15;
+  // [XGuard] What the client looks for when it collects posture facts for this location: the
+  // union of the location's posture policies. Unset when the location has no such checks.
+  optional PostureProbeConfig posture_probes = 16;
+}
+
+// [XGuard] Inputs for the posture probes that compare the device with a list from Core. The
+// client reports matches only, never the full process list or trust store.
+message PostureProbeConfig {
+  // Forbidden process names: lowercase, without a ".exe" suffix. Matched case-insensitively on
+  // the process name and on the executable file name.
+  repeated string forbidden_processes = 1;
+  // SHA-256 thumbprints (lowercase hex, 64 characters) of the root CA certificates whose
+  // presence in the machine trust store the client reports.
+  repeated string trusted_root_sha256 = 2;
 }
 
 enum ClientTrafficPolicy {
@@ -653,9 +667,73 @@ message DevicePostureFacts {
   int64 collected_at = 14;
   // Which set of facts this client knows how to report. 0 (unset): older clients, which do
   // not report antivirus, domain membership or update age on macOS and Linux. 2: every fact
-  // above on every platform that can detect it. Core uses it to tell "this client is too old
-  // to report the fact" from "the client could not determine it".
+  // above on every platform that can detect it. 3: the enterprise probes below (fields 16-29).
+  // Core uses it to tell "this client is too old to report the fact" from "the client could
+  // not determine it".
   uint32 facts_revision = 15;
+
+  // [XGuard] Enterprise probes, facts revision 3. Unset fields mean "could not be determined".
+
+  // Named EDR agents of this platform (Windows, macOS, Linux): every agent the client knows,
+  // running or not. Empty when the process list could not be read.
+  repeated PostureEdrAgent edr_agents = 16;
+  // The process list was read and compared with the watchlist (PostureProbeConfig).
+  optional bool process_watchlist_checked = 17;
+  // SHA-256 (lowercase hex) of the watchlist the client compared with: the sorted, de-duplicated
+  // names joined with "\n". Lets Core tell a stale watchlist from a clean device.
+  optional string process_watchlist_digest = 18;
+  // Running processes that match the watchlist (matches only).
+  repeated PostureProcessMatch forbidden_processes = 19;
+  // The machine trust store was read (Windows LocalMachine Root, macOS System keychain, Linux
+  // distribution CA bundle).
+  optional bool trust_store_checked = 20;
+  // The requested root CA thumbprints (PostureProbeConfig.trusted_root_sha256) that are in the
+  // machine trust store, lowercase hex.
+  repeated string trusted_roots_present = 21;
+  // Enrolled in device management: Intune or another MDM (Windows), an MDM profile (macOS),
+  // Fleet or osquery TLS enrollment (Linux), a work profile or device owner (Android), managed
+  // app configuration present (iOS).
+  optional bool mdm_enrolled = 22;
+  // Host name of the management server, lowercase, when the platform reports it.
+  optional string mdm_server_host = 23;
+  // The XGuard UI and CLI binaries match the SHA-256 manifest embedded in the service at build
+  // time. Unset: no manifest (development build) or the service could not be asked.
+  optional bool client_integrity_ok = 24;
+  // A debugger is attached to the XGuard service or UI.
+  optional bool debugger_attached = 25;
+  // The device forwards IP packets between interfaces (Linux ip_forward, Windows IPEnableRouter
+  // or Internet Connection Sharing, macOS net.inet.ip.forwarding).
+  optional bool ip_forwarding_enabled = 26;
+  // Name of the joined directory domain, lowercase (Windows, macOS AD, Linux realmd/FreeIPA).
+  optional string domain_name = 27;
+  // Android: developer options are on.
+  optional bool developer_options_enabled = 28;
+  // Android: USB (ADB) debugging is on.
+  optional bool adb_enabled = 29;
+}
+
+// [XGuard] One named EDR agent and its health.
+message PostureEdrAgent {
+  // "crowdstrike_falcon", "sentinelone", "defender_endpoint", "wazuh" or "osquery".
+  string id = 1;
+  // The agent's service or process is running (under a system account).
+  bool running = 2;
+  // The agent's binary is signed by its vendor: Authenticode signer (Windows), code signing
+  // Team ID (macOS), or owned by the vendor package, root-owned and not writable by others
+  // (Linux). Unset: could not be checked.
+  optional bool vendor_signed = 3;
+  // The signer, Team ID or package that was checked, for display.
+  optional string signer = 4;
+}
+
+// [XGuard] A running process that matches the forbidden-process watchlist.
+message PostureProcessMatch {
+  // The watchlist entry that matched (lowercase).
+  string name = 1;
+  // Executable path, when the client can read it.
+  optional string path = 2;
+  // Code signer, when it is cheap to read.
+  optional string signer = 3;
 }
 
 // Posture-only connection (location without MFA but with posture policies).
