@@ -205,6 +205,8 @@ message DeviceConfigResponse {
   InstanceInfo instance = 3;
   // polling token used for further client-core communication
   optional string token = 4;
+  // [xguard] Active hardware key fingerprint (SHA-256 hex of SPKI) bound to this device.
+  optional string hardware_key_fingerprint = 5;
 }
 
 // Configuration polling
@@ -393,6 +395,8 @@ message MfaFlowStartRequest {
   // XGuard device posture facts. Required when the location has posture policies
   // (DeviceConfig.posture_check_required).
   optional DevicePostureFacts posture = 5;
+  // [xguard] Hardware-bound signature over this start request.
+  optional HardwareKeySignature hardware_signature = 6;
 }
 
 message MfaFlowStartResponse {
@@ -489,6 +493,8 @@ message ClientMfaStartRequest {
   // XGuard device posture facts. Required when the location has posture policies
   // (DeviceConfig.posture_check_required).
   optional DevicePostureFacts posture = 5;
+  // [xguard] Hardware-bound signature over this start request.
+  optional HardwareKeySignature hardware_signature = 6;
 }
 
 // LEGACY/FROZEN: preserve this message's wire contract for deployed clients.
@@ -744,6 +750,8 @@ message PostureConnectRequest {
   // The device's polling token, proving the caller holds this device's enrollment.
   string token = 3;
   DevicePostureFacts posture = 4;
+  // [xguard] Hardware-bound signature over this connect request.
+  optional HardwareKeySignature hardware_signature = 5;
 }
 
 message PostureConnectResponse {
@@ -815,6 +823,10 @@ message PostureReportRequest {
   // Digest-only report: the digest Core returned for the facts it holds
   // (PostureReportResponse.digest), sent while the facts are unchanged. Ignored with facts.
   string digest = 8;
+  // [xguard] Base64 ASN.1 DER P-256 signature over the canonical report payload.
+  optional string hardware_key_signature = 9;
+  // [xguard] Lowercase hex SHA-256 of the signing key's SPKI DER bytes.
+  optional string hardware_key_fingerprint = 10;
 }
 
 enum PostureReportStatus {
@@ -843,4 +855,72 @@ message PostureReportResponse {
   // New connections to the location are refused until a compliant report arrives. The client
   // keeps reporting (without a session) to lift the quarantine.
   bool quarantined = 7;
+}
+
+/*
+ * XGuard Wave B: hardware-bound device identity (TPM 2.0, Apple Secure Enclave,
+ * Android StrongBox / TEE).
+ */
+
+enum HardwareKeyBacking {
+  HARDWARE_KEY_BACKING_UNSPECIFIED = 0;
+  HARDWARE_KEY_BACKING_SOFTWARE = 1;
+  HARDWARE_KEY_BACKING_TEE = 2;
+  HARDWARE_KEY_BACKING_TPM = 3;
+  HARDWARE_KEY_BACKING_SECURE_ENCLAVE = 4;
+  HARDWARE_KEY_BACKING_STRONGBOX = 5;
+}
+
+enum HardwareKeyAttestationStatus {
+  HARDWARE_KEY_ATTESTATION_STATUS_UNSPECIFIED = 0;
+  HARDWARE_KEY_ATTESTATION_STATUS_REPORTED = 1;
+  HARDWARE_KEY_ATTESTATION_STATUS_VERIFIED = 2;
+  HARDWARE_KEY_ATTESTATION_STATUS_FAILED = 3;
+}
+
+message HardwareKeyAttestation {
+  // Format identifier: "android_key_attestation", "tpm_ek_cert", "apple_app_attest".
+  string format = 1;
+  // Base64-encoded DER X.509 certificate chain (leaf first, root last).
+  repeated string certificate_chain_b64 = 2;
+  // Optional platform attestation blob (e.g., Apple App Attest CBOR object), base64.
+  optional string attestation_object_b64 = 3;
+}
+
+message HardwareKeySignature {
+  // Lowercase hex SHA-256 of the SPKI DER bytes.
+  string key_fingerprint = 1;
+  // Unix timestamp in seconds when the signature was created.
+  int64 timestamp = 2;
+  // Random client nonce preventing replay across connect/MFA start calls.
+  string nonce = 3;
+  // Base64-encoded ASN.1 DER ECDSA P-256 signature.
+  string signature = 4;
+}
+
+message DeviceKeyChallengeRequest {
+  string pubkey = 1;
+  string token = 2;
+}
+
+message DeviceKeyChallengeResponse {
+  string nonce = 1;
+  uint32 expires_in_secs = 2;
+}
+
+message DeviceKeyRegisterRequest {
+  string pubkey = 1;
+  string token = 2;
+  string nonce = 3;
+  string public_key_spki_b64 = 4;
+  HardwareKeyBacking backing = 5;
+  // Base64 DER ECDSA signature over the canonical registration proof message.
+  string proof_signature = 6;
+  optional HardwareKeyAttestation attestation = 7;
+}
+
+message DeviceKeyRegisterResponse {
+  string fingerprint = 1;
+  HardwareKeyBacking backing = 2;
+  HardwareKeyAttestationStatus attestation_status = 3;
 }
