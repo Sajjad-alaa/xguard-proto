@@ -101,9 +101,10 @@ message PostureMonitorRequest {
   int64 location_id = 2;
   // Display name, for status only.
   string location_name = 3;
-  // Edge URL (HTTPS, or HTTP to loopback).
+  // Edge URL (HTTPS, or HTTP to loopback). Must match the URL the service registered the
+  // instance with (RegisterHardwareKey); the service uses its own record.
   string proxy_url = 4;
-  // The device's WireGuard public key.
+  // The device's WireGuard public key. Must match the service's record of the instance.
   string device_pubkey = 5;
   // The device's polling token.
   string token = 6;
@@ -169,8 +170,18 @@ service DesktopDaemonService {
   rpc StopPostureMonitor(StopPostureMonitorRequest) returns (google.protobuf.Empty);
   rpc ListPostureMonitors(google.protobuf.Empty) returns (ListPostureMonitorsResponse);
   // [xguard] Hardware-bound device key.
+  // Public half of the service's key for an instance (no signing).
   rpc GetHardwareKey(GetHardwareKeyRequest) returns (HardwareKeyInfo);
-  rpc SignWithHardwareKey(SignWithHardwareKeyRequest) returns (SignWithHardwareKeyResponse);
+  // Registers the service's key for an instance with Core: the service asks for the challenge,
+  // builds and signs the registration proof itself, and remembers the instance (proxy URL and
+  // device key) it registered. StartPostureMonitor and SignDeviceStart only accept instances
+  // the service knows this way.
+  rpc RegisterHardwareKey(RegisterHardwareKeyRequest) returns (RegisterHardwareKeyResponse);
+  // Posture connect / MFA start: the service collects the posture facts itself, builds the
+  // canonical message with the Core-issued nonce the caller passes, and returns the facts and
+  // the signature. The service signs nothing else for a caller (there is no generic signing
+  // RPC); continuous reports are signed inside the service's own monitor loop.
+  rpc SignDeviceStart(SignDeviceStartRequest) returns (SignDeviceStartResponse);
 }
 
 message ClientIntegrityResponse {
@@ -194,12 +205,54 @@ message HardwareKeyInfo {
   optional xguard.client_types.HardwareKeyAttestation attestation = 4;
 }
 
-message SignWithHardwareKeyRequest {
+message RegisterHardwareKeyRequest {
   string instance_id = 1;
-  bytes payload = 2;
+  // Edge URL (HTTPS, or HTTP to loopback). Pinned for the instance once registered.
+  string proxy_url = 2;
+  // The device's WireGuard public key.
+  string device_pubkey = 3;
+  // The device's polling token (kept in memory only, never returned).
+  string token = 4;
 }
 
-message SignWithHardwareKeyResponse {
-  string signature = 1;
+enum RegisterHardwareKeyState {
+  REGISTER_HARDWARE_KEY_STATE_UNSPECIFIED = 0;
+  // Core holds this key for the device (registered now or earlier).
+  REGISTER_HARDWARE_KEY_STATE_REGISTERED = 1;
+  // Core holds a different or revoked key for the device: an administrator must revoke it
+  // (or the old key must sign a rotation) before this key can be used.
+  REGISTER_HARDWARE_KEY_STATE_CONFLICT = 2;
+  // Core or Edge does not support hardware keys.
+  REGISTER_HARDWARE_KEY_STATE_UNSUPPORTED = 3;
+  // A transient error; try again later.
+  REGISTER_HARDWARE_KEY_STATE_DEFERRED = 4;
+}
+
+message RegisterHardwareKeyResponse {
+  RegisterHardwareKeyState state = 1;
   string fingerprint = 2;
+  xguard.client_types.HardwareKeyBacking backing = 3;
+  // A short explanation, for logs.
+  string message = 4;
+}
+
+message SignDeviceStartRequest {
+  string instance_id = 1;
+  // The location ID in Core.
+  int64 location_id = 2;
+  // POSTURE_CONNECT or MFA_START only.
+  xguard.client_types.HardwareKeySignaturePurpose purpose = 3;
+  // The nonce Core issued for this purpose and location (64 lowercase hex characters).
+  string nonce = 4;
+  // Collect and sign posture facts (the location has posture policies). Without facts the
+  // signed digest is empty.
+  bool collect_facts = 5;
+  // The location's probe config (watchlist and root CAs); its digest is part of the facts.
+  optional xguard.client_types.PostureProbeConfig probes = 6;
+}
+
+message SignDeviceStartResponse {
+  // The facts the service collected and signed; send them unchanged.
+  optional xguard.client_types.DevicePostureFacts facts = 1;
+  xguard.client_types.HardwareKeySignature hardware_signature = 2;
 }

@@ -177,6 +177,8 @@ message CoreResponse {
     xguard.client_types.PostureReportResponse posture_report = 34;
     xguard.client_types.DeviceKeyChallengeResponse device_key_challenge = 35;
     xguard.client_types.DeviceKeyRegisterResponse device_key_register = 36;
+    xguard.client_types.DeviceSignChallengeResponse device_sign_challenge = 37;
+    xguard.client_types.DeviceKeyRegisterResponse device_key_rotate = 38;
   }
 }
 
@@ -317,6 +319,8 @@ message CoreRequest {
     xguard.client_types.PostureReportRequest posture_report = 37;
     xguard.client_types.DeviceKeyChallengeRequest device_key_challenge = 38;
     xguard.client_types.DeviceKeyRegisterRequest device_key_register = 39;
+    xguard.client_types.DeviceSignChallengeRequest device_sign_challenge = 40;
+    xguard.client_types.DeviceKeyRotateRequest device_key_rotate = 41;
   }
 }
 

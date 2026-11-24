@@ -890,11 +890,14 @@ message HardwareKeyAttestation {
 message HardwareKeySignature {
   // Lowercase hex SHA-256 of the SPKI DER bytes.
   string key_fingerprint = 1;
-  // Unix timestamp in seconds when the signature was created.
+  // Unused since the Core-issued challenge (DeviceSignChallengeRequest) replaced client-chosen
+  // timestamps; send 0. Core ignores it.
   int64 timestamp = 2;
-  // Random client nonce preventing replay across connect/MFA start calls.
+  // The single-use 64-hex nonce Core issued for this purpose, location and device
+  // (DeviceSignChallengeResponse.nonce).
   string nonce = 3;
-  // Base64-encoded ASN.1 DER ECDSA P-256 signature.
+  // Base64-encoded ASN.1 DER ECDSA P-256 signature over the canonical message
+  // (xguard-posture-connect-v2 or xguard-mfa-start-v2).
   string signature = 4;
 }
 
@@ -923,4 +926,53 @@ message DeviceKeyRegisterResponse {
   string fingerprint = 1;
   HardwareKeyBacking backing = 2;
   HardwareKeyAttestationStatus attestation_status = 3;
+}
+
+// [xguard] What a Core-issued device signing challenge may be used for. A nonce issued for one
+// purpose (and location) is refused for any other.
+enum HardwareKeySignaturePurpose {
+  HARDWARE_KEY_SIGNATURE_PURPOSE_UNSPECIFIED = 0;
+  // PostureConnectRequest.hardware_signature (location_id is the location).
+  HARDWARE_KEY_SIGNATURE_PURPOSE_POSTURE_CONNECT = 1;
+  // MfaFlowStartRequest / ClientMfaStartRequest.hardware_signature (location_id is the location).
+  HARDWARE_KEY_SIGNATURE_PURPOSE_MFA_START = 2;
+  // DeviceKeyRotateRequest (location_id is 0).
+  HARDWARE_KEY_SIGNATURE_PURPOSE_KEY_ROTATE = 3;
+}
+
+// [xguard] Asks Core for a single-use nonce to sign a connect, MFA start or key rotation with
+// the device's hardware key. Sent through Edge to /api/v1/posture/key/sign-challenge and
+// authenticated with the device's polling token.
+message DeviceSignChallengeRequest {
+  string pubkey = 1;
+  // The device's polling token.
+  string token = 2;
+  // The location the signed request is for; 0 for KEY_ROTATE.
+  int64 location_id = 3;
+  HardwareKeySignaturePurpose purpose = 4;
+}
+
+message DeviceSignChallengeResponse {
+  // 64 lowercase hex characters, single use.
+  string nonce = 1;
+  uint32 expires_in_secs = 2;
+}
+
+// [xguard] Replaces the device's active hardware key with a new one. Requires a signature by
+// the old key, so only the holder of the registered key can rotate it (an administrator can
+// revoke a key instead). Sent through Edge to /api/v1/posture/key/rotate.
+message DeviceKeyRotateRequest {
+  string pubkey = 1;
+  // The device's polling token.
+  string token = 2;
+  // From DeviceSignChallengeRequest with purpose KEY_ROTATE.
+  string nonce = 3;
+  // The new key: P-256 SPKI DER, base64.
+  string public_key_spki_b64 = 4;
+  HardwareKeyBacking backing = 5;
+  // New key's signature over xguard-hwkey-register-v1 with this nonce.
+  string proof_signature = 6;
+  // Old (registered) key's signature over xguard-hwkey-rotate-v1.
+  string old_key_signature = 7;
+  optional HardwareKeyAttestation attestation = 8;
 }
