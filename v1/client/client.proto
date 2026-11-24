@@ -1,6 +1,7 @@
 syntax = "proto3";
 package xguard.client.v1;
 
+import "common/client_types.proto";
 import "google/protobuf/empty.proto";
 
 message InterfaceConfig {
@@ -91,6 +92,66 @@ message ListInterfacesResponse {
   repeated ManagedInterfaceData interfaces = 1;
 }
 
+// [xguard] Continuous device posture: the service scans this device and reports to XGuard
+// Core (through Edge) while a session to a location with posture policies is up.
+message PostureMonitorRequest {
+  // The instance UUID.
+  string instance_id = 1;
+  // The location ID in Core.
+  int64 location_id = 2;
+  // Display name, for status only.
+  string location_name = 3;
+  // Edge URL (HTTPS, or HTTP to loopback).
+  string proxy_url = 4;
+  // The device's WireGuard public key.
+  string device_pubkey = 5;
+  // The device's polling token.
+  string token = 6;
+  // The interface carrying the session; the monitor stops when it is removed. Empty when the
+  // service does not manage the interface (macOS) or the device is quarantined.
+  string interface_name = 7;
+  // [xguard] Location probe config (forbidden-process watchlist and corporate root CAs)
+  // evaluated during periodic scans.
+  optional xguard.client_types.PostureProbeConfig probes = 8;
+}
+
+message StopPostureMonitorRequest {
+  string instance_id = 1;
+  int64 location_id = 2;
+}
+
+enum PostureMonitorState {
+  POSTURE_MONITOR_STATE_UNSPECIFIED = 0;
+  // Waiting for the first answer from Core.
+  POSTURE_MONITOR_STATE_STARTING = 1;
+  POSTURE_MONITOR_STATE_COMPLIANT = 2;
+  POSTURE_MONITOR_STATE_NON_COMPLIANT = 3;
+  // New connections are refused until a compliant report arrives; the monitor keeps reporting.
+  POSTURE_MONITOR_STATE_QUARANTINED = 4;
+  // Core or Edge could not be reached; the monitor retries.
+  POSTURE_MONITOR_STATE_UNREACHABLE = 5;
+  // The monitor ended (session ended, refused, or stopped).
+  POSTURE_MONITOR_STATE_STOPPED = 6;
+}
+
+message PostureMonitorStatus {
+  string instance_id = 1;
+  int64 location_id = 2;
+  string location_name = 3;
+  PostureMonitorState state = 4;
+  repeated string failed_checks = 5;
+  // Unix seconds; 0 when none yet.
+  int64 last_report_at = 6;
+  int64 next_report_at = 7;
+  uint32 interval_secs = 8;
+  // A short explanation for STOPPED and UNREACHABLE.
+  string message = 9;
+}
+
+message ListPostureMonitorsResponse {
+  repeated PostureMonitorStatus monitors = 1;
+}
+
 // service used by desktop clients to communicate with interface management
 // daemon
 service DesktopDaemonService {
@@ -103,6 +164,10 @@ service DesktopDaemonService {
   // [XGuard] Posture self-integrity: the service checks the UI and CLI binaries against the
   // manifest embedded at build time, and whether a debugger is attached to the service.
   rpc VerifyClientIntegrity(google.protobuf.Empty) returns (ClientIntegrityResponse);
+  // [xguard] Continuous device posture.
+  rpc StartPostureMonitor(PostureMonitorRequest) returns (google.protobuf.Empty);
+  rpc StopPostureMonitor(StopPostureMonitorRequest) returns (google.protobuf.Empty);
+  rpc ListPostureMonitors(google.protobuf.Empty) returns (ListPostureMonitorsResponse);
 }
 
 message ClientIntegrityResponse {

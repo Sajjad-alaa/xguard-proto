@@ -120,6 +120,13 @@ enum CoreErrorCode {
   // The device does not meet the location's posture policies. The message lists the
   // failed checks.
   CORE_ERROR_CODE_POSTURE_REJECTED = 5;
+  // Continuous posture: the report's nonce is unknown, used or expired, or its sequence number
+  // did not increase. The client asks for a new challenge.
+  CORE_ERROR_CODE_POSTURE_NONCE_INVALID = 6;
+  // Continuous posture: too many reports for this device; retry later.
+  CORE_ERROR_CODE_POSTURE_RATE_LIMITED = 7;
+  // The device is quarantined in the location until it sends a compliant posture report.
+  CORE_ERROR_CODE_POSTURE_QUARANTINED = 8;
 }
 
 /*
@@ -160,6 +167,8 @@ message CoreResponse {
     xguard.client_types.MfaFlowRemoteResponse mfa_flow_remote = 30;
     xguard.client_types.PostureConnectResponse posture_connect = 31;
     DirectoryEnrollmentResponse directory_enrollment = 32;
+    xguard.client_types.PostureChallenge posture_challenge = 33;
+    xguard.client_types.PostureReportResponse posture_report = 34;
   }
 }
 
@@ -296,6 +305,8 @@ message CoreRequest {
     xguard.client_types.MfaFlowApproveRequest mfa_flow_approve = 33;
     xguard.client_types.PostureConnectRequest posture_connect = 34;
     DirectoryEnrollmentRequest directory_enrollment = 35;
+    xguard.client_types.PostureChallengeRequest posture_challenge = 36;
+    xguard.client_types.PostureReportRequest posture_report = 37;
   }
 }
 
