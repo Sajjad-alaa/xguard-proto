@@ -100,4 +100,17 @@ service DesktopDaemonService {
   rpc SaveServiceLocations(SaveServiceLocationsRequest) returns (google.protobuf.Empty);
   rpc DeleteServiceLocations(DeleteServiceLocationsRequest) returns (google.protobuf.Empty);
   rpc ListInterfaces(google.protobuf.Empty) returns (ListInterfacesResponse);
+  // [XGuard] Posture self-integrity: the service checks the UI and CLI binaries against the
+  // manifest embedded at build time, and whether a debugger is attached to the service.
+  rpc VerifyClientIntegrity(google.protobuf.Empty) returns (ClientIntegrityResponse);
+}
+
+message ClientIntegrityResponse {
+  // Every binary in the manifest matches. Unset: this build has no manifest (development
+  // build).
+  optional bool binaries_intact = 1;
+  // Manifest entries that are missing or do not match, for logs.
+  repeated string mismatched = 2;
+  // A debugger is attached to the service (unset when it could not be checked).
+  optional bool service_debugger_attached = 3;
 }
