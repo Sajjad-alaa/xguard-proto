@@ -145,6 +145,92 @@ message DeviceConfig {
   optional PostureProbeConfig posture_probes = 16;
 }
 
+// [XGuard] Condition kind for a custom device posture check.
+enum PostureCustomCheckKind {
+  POSTURE_CUSTOM_CHECK_KIND_UNSPECIFIED = 0;
+  // Process running by name, optional exact executable path, optional Authenticode signer or Apple Team ID.
+  POSTURE_CUSTOM_CHECK_KIND_PROCESS = 1;
+  // File or directory exists at path (after %ProgramFiles%, %SystemRoot%, ~, $HOME expansion).
+  POSTURE_CUSTOM_CHECK_KIND_FILE_EXISTS = 2;
+  // File SHA-256 equals expected 64-char hex digest.
+  POSTURE_CUSTOM_CHECK_KIND_FILE_HASH = 3;
+  // File version at least min_version (Windows PE version or macOS bundle version).
+  POSTURE_CUSTOM_CHECK_KIND_FILE_VERSION = 4;
+  // Windows registry value under HKLM or HKCU satisfies registry_op.
+  POSTURE_CUSTOM_CHECK_KIND_REGISTRY = 5;
+  // OS service installed or running (Windows service, macOS launchd job, Linux systemd unit).
+  POSTURE_CUSTOM_CHECK_KIND_SERVICE = 6;
+  // Installed application with optional minimum version (Windows uninstall, macOS bundle ID, Linux/Android package).
+  POSTURE_CUSTOM_CHECK_KIND_APPLICATION = 7;
+  // macOS configuration profile identifier installed.
+  POSTURE_CUSTOM_CHECK_KIND_CONFIG_PROFILE = 8;
+}
+
+enum PostureRegistryOperator {
+  POSTURE_REGISTRY_OPERATOR_UNSPECIFIED = 0;
+  POSTURE_REGISTRY_OPERATOR_EXISTS = 1;
+  POSTURE_REGISTRY_OPERATOR_EQUALS = 2;
+  POSTURE_REGISTRY_OPERATOR_CONTAINS = 3;
+  POSTURE_REGISTRY_OPERATOR_AT_LEAST = 4;
+}
+
+enum PostureServiceState {
+  POSTURE_SERVICE_STATE_UNSPECIFIED = 0;
+  POSTURE_SERVICE_STATE_INSTALLED = 1;
+  POSTURE_SERVICE_STATE_RUNNING = 2;
+}
+
+enum PostureCheckOutcome {
+  POSTURE_CHECK_OUTCOME_UNSPECIFIED = 0;
+  POSTURE_CHECK_OUTCOME_TRUE = 1;
+  POSTURE_CHECK_OUTCOME_FALSE = 2;
+  POSTURE_CHECK_OUTCOME_UNKNOWN = 3;
+}
+
+// [XGuard] One custom posture condition sent to the client for local evaluation.
+// Clients evaluate only what they receive and report TRUE / FALSE / UNKNOWN plus matched_detail.
+message PostureCustomCheck {
+  // Stable identifier assigned by Core for correlating results.
+  string id = 1;
+  PostureCustomCheckKind kind = 2;
+  // Optional human-readable label (display only).
+  optional string label = 3;
+  // Process name, service/unit name, or application display name / bundle ID / package name.
+  optional string name = 4;
+  // File/folder path, optional exact process path, or registry key path (HKLM\... / HKCU\...).
+  optional string path = 5;
+  // Optional Authenticode signer subject or Apple Team ID (for PROCESS checks).
+  optional string signer = 6;
+  // Expected SHA-256 (64 lowercase hex characters) for FILE_HASH checks.
+  optional string sha256 = 7;
+  // Minimum dotted numeric version for FILE_VERSION or APPLICATION checks.
+  optional string min_version = 8;
+  // Registry value name for REGISTRY checks (empty for key default value).
+  optional string registry_value_name = 9;
+  optional PostureRegistryOperator registry_op = 10;
+  // Expected value for REGISTRY EQUALS / CONTAINS / AT_LEAST.
+  optional string registry_expected = 11;
+  // Target state for SERVICE checks (defaults to RUNNING when unspecified).
+  optional PostureServiceState service_state = 12;
+  // macOS configuration profile identifier for CONFIG_PROFILE checks.
+  optional string profile_id = 13;
+}
+
+// [XGuard] Catalog entry for an AV/EDR product sent by Core so clients match new products
+// without requiring a client release.
+message PostureCatalogProduct {
+  string id = 1;
+  string name = 2;
+  repeated string process_names = 3;
+  repeated string service_names = 4;
+  repeated string install_paths = 5;
+  repeated string bundle_ids = 6;
+  repeated string package_names = 7;
+  optional string windows_signer = 8;
+  optional string macos_team_id = 9;
+  repeated string linux_packages = 10;
+}
+
 // [XGuard] Inputs for the posture probes that compare the device with a list from Core. The
 // client reports matches only, never the full process list or trust store.
 message PostureProbeConfig {
@@ -154,6 +240,12 @@ message PostureProbeConfig {
   // SHA-256 thumbprints (lowercase hex, 64 characters) of the root CA certificates whose
   // presence in the machine trust store the client reports.
   repeated string trusted_root_sha256 = 2;
+  // [XGuard] Custom posture conditions evaluated locally by the client.
+  repeated PostureCustomCheck custom_checks = 3;
+  // [XGuard] Needed AV/EDR catalog entries from Core's catalog.
+  repeated PostureCatalogProduct catalog_products = 4;
+  // [XGuard] On Windows, read root/SecurityCenter2 AntiVirusProduct and Get-MpComputerStatus.
+  bool collect_windows_av_status = 5;
 }
 
 enum ClientTrafficPolicy {
@@ -673,7 +765,8 @@ message DevicePostureFacts {
   int64 collected_at = 14;
   // Which set of facts this client knows how to report. 0 (unset): older clients, which do
   // not report antivirus, domain membership or update age on macOS and Linux. 2: every fact
-  // above on every platform that can detect it. 3: the enterprise probes below (fields 16-29).
+  // above on every platform that can detect it. 3: enterprise probes (fields 16-29).
+  // 4: custom check results, catalog AV/EDR entries, and Windows Security Center/Defender status (fields 30-33).
   // Core uses it to tell "this client is too old to report the fact" from "the client could
   // not determine it".
   uint32 facts_revision = 15;
@@ -716,6 +809,33 @@ message DevicePostureFacts {
   optional bool developer_options_enabled = 28;
   // Android: USB (ADB) debugging is on.
   optional bool adb_enabled = 29;
+
+  // [XGuard] Custom checks and catalog AV/EDR facts, facts revision 4.
+  repeated PostureCustomCheckResult custom_check_results = 30;
+  // Windows Security Center (root/SecurityCenter2 AntiVirusProduct) and Defender status.
+  repeated PostureWindowsAvStatus windows_av_products = 31;
+  // Catalog version received/evaluated by the client (e.g. "2026.11.1").
+  optional string catalog_version = 32;
+  // Windows Defender signature age in days (Get-MpComputerStatus), when available.
+  optional uint32 av_signature_age_days = 33;
+}
+
+// [XGuard] Evaluation outcome reported by the client for one PostureCustomCheck.
+message PostureCustomCheckResult {
+  string id = 1;
+  PostureCheckOutcome outcome = 2;
+  // Matched detail when present (e.g. path, version, signer, or registry value).
+  optional string matched_detail = 3;
+}
+
+// [XGuard] Windows Security Center AntiVirusProduct / Defender status.
+message PostureWindowsAvStatus {
+  string product_name = 1;
+  optional uint32 product_state = 2;
+  bool enabled = 3;
+  bool definitions_up_to_date = 4;
+  optional bool realtime_protection_enabled = 5;
+  optional uint32 signature_age_days = 6;
 }
 
 // [XGuard] One named EDR agent and its health.
@@ -805,6 +925,9 @@ message PostureChallenge {
   // The last sequence number Core accepted for this session (0 when none). The next report
   // must use a larger one.
   uint64 last_sequence = 7;
+  // [XGuard] Current posture probe inputs (custom checks, needed catalog entries, Windows AV flag)
+  // for this location so policy changes reach connected clients without waiting for config sync.
+  optional PostureProbeConfig probes = 8;
 }
 
 message PostureReportRequest {
