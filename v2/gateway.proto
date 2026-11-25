@@ -78,6 +78,24 @@ message CoreResponse {
 }
 
 /*
+ * What the Gateway's firewall is enforcing. Sent after every attempt to apply a policy (also
+ * when nothing changed on a reconfiguration), so Core can show it and alert on failures.
+ */
+message FirewallStatus {
+  // Revision of the XGuard policy in force; unset when none is installed.
+  optional string applied_revision = 1;
+  // Revision of the policy Core last sent; unset when Core turned the firewall off.
+  optional string requested_revision = 2;
+  // Why the last attempt failed; unset when it succeeded. The previous ruleset stays in force.
+  optional string error = 3;
+  // Firewall management is turned off on this Gateway (XGUARD_DISABLE_FW_MGMT); nothing is
+  // enforced by XGuard.
+  bool management_disabled = 4;
+  // The Gateway withholds its peers because a default-drop policy could not be applied.
+  bool peers_withheld = 5;
+}
+
+/*
  * CoreRequest represents messages send from Gateway to Core.
  */
 message CoreRequest {
@@ -85,6 +103,7 @@ message CoreRequest {
   oneof payload {
     PeerStats peer_stats = 2;
     google.protobuf.Empty config_request = 3;
+    FirewallStatus firewall_status = 4;
   }
 }
 
