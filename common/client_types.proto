@@ -818,6 +818,8 @@ message DevicePostureFacts {
   optional string catalog_version = 32;
   // Windows Defender signature age in days (Get-MpComputerStatus), when available.
   optional uint32 av_signature_age_days = 33;
+  // [XGuard] SHA-256 (lowercase hex) of the canonical catalog_products list the client evaluated.
+  optional string catalog_digest = 34;
 }
 
 // [XGuard] Evaluation outcome reported by the client for one PostureCustomCheck.
